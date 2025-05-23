@@ -28,7 +28,7 @@ class RGT(nn.Module):
                                   nn.Linear(hidden_dim, embed_dim))
         
         
-        self.vqblock = VQBlock(configs,self.manifold_H, self.manifold_S, self.manifold_E)  #后边用两个非欧空间
+        self.vqblock = VQBlock(configs,self.manifold_H, self.manifold_S, self.manifold_E)  
     def forward(self, data):
         x = data.x.clone()# Clone the original features without changing the original features data.x
         x_E, x_H, x_S = self.init_block(data.edge_index, data.tokens(data.n_id))  # [N, Hidden], get the coordinates of the three spaces
@@ -40,7 +40,7 @@ class RGT(nn.Module):
 
         return x_E, x_H, x_S, q_E, q_H, q_S, commit_loss_E, commit_loss_H, commit_loss_S
 
-    def loss(self, x_tuple):#对比损失函数
+    def loss(self, x_tuple):
         """
 
         :param x_tuple: (x_E, x_H, x_S)
@@ -50,7 +50,7 @@ class RGT(nn.Module):
         x_E, x_H, x_S, q_E, q_H, q_S, commit_loss_E, commit_loss_H, commit_loss_S = x_tuple
         loss_E = commit_loss_E + commit_loss_H + commit_loss_S
 
-        # 用量化后的编码平行传输计算损失
+      
         H_E = self.manifold_H.proju(q_H, q_E)# Project x_E onto the tangent space of x_H
         S_E = self.manifold_S.proju(q_S, q_E)# Project x_E onto the tangent space of x_S
 
@@ -126,7 +126,7 @@ class VQBlock(nn.Module):
         separate_codebook_per_head=True,
         decay=configs.codebook_decay,
         commitment_weight=configs.commit_weight,
-        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses，#选择的是Cosine码表，没算距离，说明不用更改。
+        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses
         orthogonal_reg_weight=configs.ortho_reg_weight,
         orthogonal_reg_max_codes=configs.ortho_reg_max_codes,
         orthogonal_reg_active_codes_only=False,
@@ -142,7 +142,7 @@ class VQBlock(nn.Module):
         separate_codebook_per_head=True,
         decay=configs.codebook_decay,
         commitment_weight=configs.commit_weight,
-        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses，#选择的是Cosine码表，没算距离，说明不用更改。
+        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses
         orthogonal_reg_weight=configs.ortho_reg_weight,
         orthogonal_reg_max_codes=configs.ortho_reg_max_codes,
         orthogonal_reg_active_codes_only=False,
@@ -159,7 +159,7 @@ class VQBlock(nn.Module):
         separate_codebook_per_head=True,
         decay=configs.codebook_decay,
         commitment_weight=configs.commit_weight,
-        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses，#选择的是Cosine码表，没算距离，说明不用更改。
+        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses
         orthogonal_reg_weight=configs.ortho_reg_weight,
         orthogonal_reg_max_codes=configs.ortho_reg_max_codes,
         orthogonal_reg_active_codes_only=False,
@@ -176,12 +176,12 @@ class VQBlock(nn.Module):
         :return: (E, H, S) Manifold initial representations
         """
         
-        quantize_E, indices_E, commit_loss_E, _  = self.Euc_vq(x_E)#测试实验时，类似于不同空间的测试，用不同的vq对应不同的几何词汇，探究树适合双曲vq，环适合球面vq，序列适合欧式vq
+        quantize_E, indices_E, commit_loss_E, _  = self.Euc_vq(x_E)
         quantize_H, indices_H, commit_loss_H, _  = self.Hyp_vq(x_H)
         quantize_S, indices_S, commit_loss_S, _  = self.Sph_vq(x_S)
 
         return quantize_E, quantize_H, quantize_S, indices_E, indices_H, indices_S, commit_loss_E, commit_loss_H, commit_loss_S
-#初始化类对象时候是在初始化init中的参数，训练时候，模型需要传入前向传播的参数得到模型输出，输出进入损失函数，然后进行反向传播
+
 class StructuralBlock(nn.Module):
     def __init__(self, manifold_H, manifold_S, manifold_E, in_dim, hidden_dim, out_dim, dropout):
         super(StructuralBlock, self).__init__()

@@ -1,9 +1,9 @@
 from .layers import ManifoldEncoder, EuclideanEncoder
 from .basics import HyperbolicStructureLearner, SphericalStructureLearner
-from .model import GeoGFM, InitBlock
+from .model import RGT, InitBlock
 from .heads import NodeClsHead, LinkPredHead, ShotNCHead, GraphClsHead
 
 __all__ = ["ManifoldEncoder", "EuclideanEncoder", "InitBlock",
            "HyperbolicStructureLearner", "SphericalStructureLearner",
-           "GeoGFM", "NodeClsHead", "LinkPredHead",
+           "RGT", "NodeClsHead", "LinkPredHead",
            "ShotNCHead", "GraphClsHead"]
