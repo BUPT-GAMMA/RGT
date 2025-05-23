@@ -42,68 +42,11 @@ class ExtractNodeLoader(NeighborLoader):
         self.max_sequence_samples = max_sequence_samples
         self.max_depth_cycle = max_depth_cycle
         self.sequence_length = sequence_length
-#     def sample_cycle(self, start_node, max_depth=3):
-#         """BFS采样环，限制深度"""
-#         cycle = []
-#         visited = set()
-#         queue = deque([(start_node, [start_node])])  # (当前节点，路径)
-
-#         while queue and len(cycle) < self.max_cycle_samples:
-#             node, path = queue.popleft()
-
-#             if node in visited and node != path[-2]:  # Check if we find a cycle
-#                 cycle = path
-#                 break
-
-#             visited.add(node)
-#             neighbors = self.data.edge_index[1][self.data.edge_index[0] == node]
-
-#             for neighbor in neighbors:
-#                 if neighbor not in visited:
-#                     queue.append((neighbor, path + [neighbor]))
-
-#         # 如果没有形成环，使用最大深度限制并添加节点
-#         if not cycle:
-#             cycle = self.sample_sequence(start_node, sequence_length=self.sequence_length)  # 使用序列代替环
-        
-#         return cycle
-# #三角形
-#     def sample_triangle(self, start_node, max_depth=3):
-#         """BFS采样三角形，限制深度"""
-#         triangle = []
-#         visited = set()
-#         queue = deque([(start_node, [start_node])])  # (当前节点，路径)
-
-#         while queue:
-#             node, path = queue.popleft()
-
-#             # 如果路径的长度为3，说明可能形成三角形
-#             if len(path) == 3:
-#                 # 检查是否是三角形，三条边的节点应该互相连接
-#                 u, v, w = path
-#                 if (self.data.edge_index[0] == u).any() and (self.data.edge_index[1] == v).any() and \
-#                 (self.data.edge_index[0] == v).any() and (self.data.edge_index[1] == w).any() and \
-#                 (self.data.edge_index[0] == w).any() and (self.data.edge_index[1] == u).any():
-#                     triangle = path
-#                     break
-
-#             visited.add(node)
-#             neighbors = self.data.edge_index[1][self.data.edge_index[0] == node]
-
-#             for neighbor in neighbors:
-#                 if neighbor not in visited:
-#                     queue.append((neighbor, path + [neighbor]))
-
-#         # 如果没有找到三角形，使用序列代替
-#         if not triangle:
-#             triangle = self.sample_sequence(start_node, sequence_length=self.sequence_length)
-            
-#         return triangle
 
     def sample_sequence(self, start_node, sequence_length=5):
-        """BFS采样序列，限制长度"""
+        """BFS sampling sequence, limit length"""
         sequence = [start_node]
-        queue = deque([start_node])  # 使用队列来扩展BFS
+        queue = deque([start_node])  # Use queue to extend BFS
 
         while len(sequence) < sequence_length and queue:
             node = queue.popleft()
@@ -119,7 +62,6 @@ class ExtractNodeLoader(NeighborLoader):
     def __iter__(self):
         for key, data in enumerate(super().__iter__()):
             data.edge_index = add_self_loops(data.edge_index, num_nodes=data.num_nodes)[0]
-            #检查key是否存在于缓存中，如果存在直接从环从cache中取出避免重复计算
             if key in self.cache:
                 data = self.cache.get(key)
             else:
@@ -129,42 +71,39 @@ class ExtractNodeLoader(NeighborLoader):
                 subset, sub_edge_index = data.n_id, data.edge_index
                 G = to_networkx(Data(edge_index=sub_edge_index, num_nodes=subset.shape[0]))
                 for m, seed_node in enumerate(data.n_id[:data.batch_size]):
-                    #通过bfs算法采样树图
                     sorted_edges = sorted(list(nx.bfs_tree(G, m).edges()))
                     tG = nx.Graph()
                     tG.add_edges_from(sorted_edges)
                     tree_edge_index = from_networkx(tG).edge_index
                     del tG
                     
-                    # 通过BFS采样环，限制最大长度为3，起始节点和终止节点相同
-                    sorted_edges = sorted(list(nx.bfs_edges(G, m)))  # 获取从节点m出发的所有边
+                    # Sample cycle through BFS, limit maximum length to 3, start and end nodes are the same
+                    sorted_edges = sorted(list(nx.bfs_edges(G, m)))  # Get all edges starting from node m
                     tG = nx.Graph()
 
-                    # 采样最多3个节点形成一个环
-                    max_edges = sorted_edges[:3-1]  # 限制最多采样3-1条边来形成环
+                    # Sample up to 3 nodes to form a cycle
+                    max_edges = sorted_edges[:3-1]  # Limit to sampling up to 3-1 edges to form a cycle
                     tG.add_edges_from(max_edges)
 
-                    # 检查是否形成环，起始节点和结束节点相同
+                    # Check if a cycle is formed, start and end nodes are the same
                     cycle_nodes = list(tG.nodes)
                     if len(cycle_nodes) == 3 and cycle_nodes[0] == cycle_nodes[-1]:
-                        cycle_edge_index = from_networkx(tG).edge_index  # 环形成后获取edge_index
+                        cycle_edge_index = from_networkx(tG).edge_index  # Get edge_index after cycle is formed
                     else:
-                        # 如果没有环，则用序列代替
-                        sequence = self.sample_sequence(m, sequence_length=3)  # 使用序列代替环
+                        # If no cycle, use sequence instead
+                        sequence = self.sample_sequence(m, sequence_length=3)  # Use sequence instead of cycle
                         cycle_edge_index = from_networkx(nx.Graph([(sequence[i], sequence[i + 1]) for i in range(len(sequence) - 1)])).edge_index
 
-                    del tG  # 删除中间图，释放内存
-
-
-                    #采样序列
-                    sorted_edges_sequence = sorted(list(nx.bfs_edges(G, m)))  # 获取从节点m出发的所有边（按顺序排列）
+                    del tG  # Delete intermediate graph, free memory
+                    # Sample sequence
+                    sorted_edges_sequence = sorted(list(nx.bfs_edges(G, m)))  # Get all edges starting from node m (sorted)
                     tG = nx.Graph()
 
-                    # 限制序列的最大长度为L
+                    # Limit maximum length of sequence to L
                     L=5
-                    max_edges = sorted_edges_sequence[:L-1]  # 限制最多采样L-1条边
+                    max_edges = sorted_edges_sequence[:L-1]  # Limit to sampling up to L-1 edges
                     tG.add_edges_from(max_edges)
-                    sequence_edge_index = from_networkx(tG).edge_index  # 将NetworkX图转换为PyTorch Geometric的edge_index
+                    sequence_edge_index = from_networkx(tG).edge_index  # Convert NetworkX graph to PyTorch Geometric edge_index
                     del tG
 
                     tree_list.append(Data(edge_index=tree_edge_index, num_nodes=subset.shape[0], seed_node=seed_node))
@@ -212,34 +151,11 @@ class ExtractLinkLoader(LinkNeighborLoader):
         )
         self.cache = LRUCache(capacity=capacity)
 
-    # def __iter__(self):
-    #     for key, data in enumerate(super().__iter__()):
-    #         data.batch_size = self.batch_size
-    #         data.edge_index = add_self_loops(data.edge_index, num_nodes=data.num_nodes)[0]
-    #         if key in self.cache:
-    #             data = self.cache.get(key)
-    #         else:
-    #             tree_list = []
-    #             subset, sub_edge_index = data.n_id, data.edge_index
-    #             G = to_networkx(Data(edge_index=sub_edge_index, num_nodes=subset.shape[0]))
-    #             for m, seed_node in enumerate(data.n_id[: data.batch_size]):
-    #                 sorted_edges = sorted(list(nx.bfs_tree(G, m).edges()))
-    #                 tG = nx.Graph()
-    #                 tG.add_edges_from(sorted_edges)
-    #                 tree_edge_index = from_networkx(tG).edge_index
-    #                 del tG
-    #                 tree_list.append(Data(edge_index=tree_edge_index, num_nodes=subset.shape[0], seed_node=seed_node))
-    #             batch_tree = Batch.from_data_list(tree_list)
-    #             data.batch_tree = batch_tree
-    #             self.cache.put(key, data)
-    #         yield data
 
-    # def clear_cache(self):
-    #     self.cache.clear()
     def sample_sequence(self, start_node, sequence_length=5):
-        """BFS采样序列，限制长度"""
+        """BFS sampling sequence, limit length"""
         sequence = [start_node]
-        queue = deque([start_node])  # 使用队列来扩展BFS
+        queue = deque([start_node])  # Use queue to extend BFS
 
         while len(sequence) < sequence_length and queue:
             node = queue.popleft()
@@ -256,7 +172,7 @@ class ExtractLinkLoader(LinkNeighborLoader):
         for key, data in enumerate(super().__iter__()):
             data.batch_size = self.batch_size
             data.edge_index = add_self_loops(data.edge_index, num_nodes=data.num_nodes)[0]
-            #检查key是否存在于缓存中，如果存在直接从环从cache中取出避免重复计算
+            # Check if key exists in cache, if so, directly retrieve cycle from cache to avoid recalculation
             if key in self.cache:
                 data = self.cache.get(key)
             else:
@@ -266,42 +182,42 @@ class ExtractLinkLoader(LinkNeighborLoader):
                 subset, sub_edge_index = data.n_id, data.edge_index
                 G = to_networkx(Data(edge_index=sub_edge_index, num_nodes=subset.shape[0]))
                 for m, seed_node in enumerate(data.n_id[:data.batch_size]):
-                    #通过bfs算法采样树图
+                    # Sample tree graph through BFS algorithm
                     sorted_edges = sorted(list(nx.bfs_tree(G, m).edges()))
                     tG = nx.Graph()
                     tG.add_edges_from(sorted_edges)
                     tree_edge_index = from_networkx(tG).edge_index
                     del tG
                     
-                    # 通过BFS采样环，限制最大长度为3，起始节点和终止节点相同
-                    sorted_edges = sorted(list(nx.bfs_edges(G, m)))  # 获取从节点m出发的所有边
+                    # Sample cycle through BFS, limit maximum length to 3, start and end nodes are the same
+                    sorted_edges = sorted(list(nx.bfs_edges(G, m)))  # Get all edges starting from node m
                     tG = nx.Graph()
 
-                    # 采样最多3个节点形成一个环
-                    max_edges = sorted_edges[:3-1]  # 限制最多采样3-1条边来形成环
+                    # Sample up to 3 nodes to form a cycle
+                    max_edges = sorted_edges[:3-1]  # Limit to sampling up to 3-1 edges to form a cycle
                     tG.add_edges_from(max_edges)
 
-                    # 检查是否形成环，起始节点和结束节点相同
+                    # Check if a cycle is formed, start and end nodes are the same
                     cycle_nodes = list(tG.nodes)
                     if len(cycle_nodes) == 3 and cycle_nodes[0] == cycle_nodes[-1]:
-                        cycle_edge_index = from_networkx(tG).edge_index  # 环形成后获取edge_index
+                        cycle_edge_index = from_networkx(tG).edge_index  # Get edge_index after cycle is formed
                     else:
-                        # 如果没有环，则用序列代替
-                        sequence = self.sample_sequence(m, sequence_length=3)  # 使用序列代替环
+                        # If no cycle, use sequence instead
+                        sequence = self.sample_sequence(m, sequence_length=3)  # Use sequence instead of cycle
                         cycle_edge_index = from_networkx(nx.Graph([(sequence[i], sequence[i + 1]) for i in range(len(sequence) - 1)])).edge_index
 
-                    del tG  # 删除中间图，释放内存
+                    del tG  # Delete intermediate graph, free memory
 
 
-                    #采样序列
-                    sorted_edges_sequence = sorted(list(nx.bfs_edges(G, m)))  # 获取从节点m出发的所有边（按顺序排列）
+                    # Sample sequence
+                    sorted_edges_sequence = sorted(list(nx.bfs_edges(G, m)))  # Get all edges starting from node m (sorted)
                     tG = nx.Graph()
 
-                    # 限制序列的最大长度为L
+                    # Limit maximum length of sequence to L
                     L=5
-                    max_edges = sorted_edges_sequence[:L-1]  # 限制最多采样L-1条边
+                    max_edges = sorted_edges_sequence[:L-1]  # Limit to sampling up to L-1 edges
                     tG.add_edges_from(max_edges)
-                    sequence_edge_index = from_networkx(tG).edge_index  # 将NetworkX图转换为PyTorch Geometric的edge_index
+                    sequence_edge_index = from_networkx(tG).edge_index  # Convert NetworkX graph to PyTorch Geometric edge_index
                     del tG
 
                     tree_list.append(Data(edge_index=tree_edge_index, num_nodes=subset.shape[0], seed_node=seed_node))

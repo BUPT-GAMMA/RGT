@@ -8,10 +8,10 @@ def _calculate_target_batch_dim(*dims: int):
 
 
 class ProductSpace(geoopt.ProductManifold):
-    def __init__(self, *manifolds_with_shape: Tuple[geoopt.Manifold, Union[Tuple[int, ...], int]]):#Union 被用来定义一个类型，它表示某个值可以是几种不同类型中的一种
+    def __init__(self, *manifolds_with_shape: Tuple[geoopt.Manifold, Union[Tuple[int, ...], int]]):# Union is used to define a type that indicates a value can be one of several different types
         super(ProductSpace, self).__init__(*manifolds_with_shape)
 
-    def logmap0(self, x: torch.Tensor) -> torch.Tensor:#流形空间数据--》切空间数据
+    def logmap0(self, x: torch.Tensor) -> torch.Tensor:# Manifold space data --》 Tangent space data
         target_batch_dim = x.dim() - 1
         logmapped_tensors = []
         for i, manifold in enumerate(self.manifolds):
@@ -21,7 +21,7 @@ class ProductSpace(geoopt.ProductManifold):
             logmapped_tensors.append(logmapped)
         return torch.cat(logmapped_tensors, -1)
 
-    def proju0(self, u: torch.Tensor) -> torch.Tensor:#切空间数据--》流形空间数据   
+    def proju0(self, u: torch.Tensor) -> torch.Tensor:# Tangent space data --》 Manifold space data   
         target_batch_dim = u.dim() - 1
         projected = []
         for i, manifold in enumerate(self.manifolds):

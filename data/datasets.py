@@ -19,12 +19,11 @@ class_num_dict = {"KarateClub": 4, "Cora": 7, "Citeseer": 6, "PubMed": 3, "ogbn-
 
 
 def load_data(root: str, data_name: str,
-              num_val=0.1, num_test=0.2, num_per_class=None) -> Dataset:#每个dataset都有其对应的类，用来处理数据。
+              num_val=0.1, num_test=0.2, num_per_class=None) -> Dataset:
     if num_per_class is None:
         transform = RandomNodeSplit(num_val=0.1, num_test=0.2)
     else:
         transform = RandomNodeSplit(num_val=0.1, num_test=0.2, split="test_rest", num_train_per_class=num_per_class)
-#得看每个数据集的类里需要的是什么参数
     if data_name in ["computers", "Photo"]:
         dataset = Amazon(root, name=data_name, transform=RandomNodeSplit(num_val=num_val, num_test=num_test))
     elif data_name == "KarateClub":
@@ -55,7 +54,6 @@ def load_data(root: str, data_name: str,
         dataset = WikiCS(os.path.join(root, data_name), transform=transform)
     elif data_name in ["COLLAB"]:
         dataset = TUDataset(root, data_name)
-    #加入新的数据集
     
     else:
         raise NotImplementedError

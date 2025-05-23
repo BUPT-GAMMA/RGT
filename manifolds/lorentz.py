@@ -14,8 +14,8 @@ class Lorentz(geoopt.Lorentz):
 
     def cinner(self, x, y):
         x = x.clone()
-        x.narrow(-1, 0, 1).mul_(-1)#乘以-1，将x的第一个维度变为负数
-        return x @ y.transpose(-1, -2)#y.transpose(-1, -2) 对 y 张量执行转置操作。假设 y 的形状为 (batch_size, n, m)，则转置后 y 的形状变为 (batch_size, m, n)。转置操作是将 y 张量的最后两个维度交换。
+        x.narrow(-1, 0, 1).mul_(-1)# Multiply by -1 to make the first dimension of x negative
+        return x @ y.transpose(-1, -2)# y.transpose(-1, -2) performs a transpose operation on the y tensor. Assuming y has a shape of (batch_size, n, m), the shape of y becomes (batch_size, m, n) after transposition. The transpose operation swaps the last two dimensions of the y tensor.
 
     def geodesic(self, t, x, y):
         k_sqrt = torch.sqrt(self.k)

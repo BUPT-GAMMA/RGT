@@ -17,7 +17,7 @@ class_maps = {
         4: "Machine Learning",
         5: "Human-Computer Interaction"
     },
-    "ogbn-arxiv": {#预训练
+    "ogbn-arxiv": {
         0: 'cs.AI',
         1: 'cs.CL',
         2: 'cs.CC',
@@ -59,7 +59,7 @@ class_maps = {
         38: 'cs.TL',
         39: 'cs.UR',
     },
-    "computers": {#预训练
+    "computers": {
         0: 'electronics',
         1: 'pc',
         2: 'laptop',
@@ -98,7 +98,7 @@ class_maps = {
         2: "airport activity 50-75%",
         3: "airport activity 75-100%"
     },
-    "Physics": {#预训练
+    "Physics": {
         0: "Astrophysics",
         1: "Condensed Matter",
         2: "High Energy Physics",

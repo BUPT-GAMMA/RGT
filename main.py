@@ -3,7 +3,7 @@ import numpy as np
 import os
 import random
 import argparse
-from exp import *  #导入了实验部分的类和函数，后边才能输入参数正常运行
+from exp import *  
 from utils.logger import create_logger
 
 seed = 3047
@@ -121,13 +121,10 @@ if configs.log_name is None:
     configs.log_name = f"{configs.task}_{configs.dataset}.log"
 
 print(configs)
-#根据任务名称判断要执行的任务类型
 if configs.task == 'Pretrain':
     pretrain_exp = Pretrain(configs)
-    #通过类对象调用预训练类的内置函数
     pretrain_exp.pretrain(first_load=False, start_data=None)
 elif configs.task == 'NC':
-    #要微调
     exp = NodeClassification(configs, load=configs.load, finetune=configs.finetune)
     exp.train()
 elif configs.task == 'LP':

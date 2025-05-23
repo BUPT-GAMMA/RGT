@@ -23,7 +23,7 @@ class EuclideanEncoder(nn.Module):
 
     def forward(self, x):
         x = self.activation(self.lin(x))
-        x = self.proj(F.dropout(x, p=self.drop, training=self.training))#部分神经元被dropout，防止过拟合
+        x = self.proj(F.dropout(x, p=self.drop, training=self.training))# Some neurons are dropped out to prevent overfitting
         x = x / (x.norm(dim=-1, keepdim=True) + 1e-8)
         return x
 
@@ -36,9 +36,9 @@ class ManifoldEncoder(nn.Module):
         self.agg = ConstCurveAgg(manifold, out_dim, dropout, use_att=False)#注意力聚合
 
     def forward(self, x, edge_index):
-        x = self.manifold.expmap0(x)#将x谱特征映射到流形上，作为坐标，expmap0(x) 会将 x 从切空间 映射到流形上原点附近的点，并确保映射结果满足流形的几何结构
-        x = self.lin(x)#将x坐标进行线性变换，得到流形保持的新的坐标
-        x = self.agg(x, edge_index)#将x坐标进行聚合，得到新的坐标
+        x = self.manifold.expmap0(x)# Map x spectral features to the manifold as coordinates, expmap0(x) maps x from the tangent space to a point near the origin on the manifold, ensuring that the mapping result satisfies the geometric structure of the manifold
+        x = self.lin(x)# Perform a linear transformation on the x coordinates to obtain new coordinates that preserve the manifold
+        x = self.agg(x, edge_index)# Aggregate the x coordinates to obtain new coordinates
         return x
 
 
@@ -65,11 +65,11 @@ class ConstCurveLinear(nn.Module):
         self.scale = nn.Parameter(torch.ones(()) * math.log(scale), requires_grad=not fixscale)
         self.sign = -1. if isinstance(manifold, Lorentz) else 1.
 
-    def forward(self, x):#对应文中公式3,流形保持的线性运算
+    def forward(self, x):# Corresponds to formula 3 in the text, manifold-preserving linear operation
         if self.activation is not None:
             x = self.activation(x)
         x = self.weight(self.dropout(x))
-        x_narrow = x.narrow(-1, 1, x.shape[-1] - 1)#对应公式中x去除了xt，得到xs，-1表示最后一个维度，通常是特征维度，1表示从第二个维度开始，x.shape[-1] - 1表示从第二个维度开始，取x.shape[-1] - 1个维度
+        x_narrow = x.narrow(-1, 1, x.shape[-1] - 1)# Corresponds to the formula where x removes xt to get xs, -1 means the last dimension, usually the feature dimension, 1 means starting from the second dimension, x.shape[-1] - 1 means starting from the second dimension, taking x.shape[-1] - 1 dimensions
         time = x.narrow(-1, 0, 1).sigmoid() * self.scale.exp() + 1.1 if isinstance(self.manifold, Lorentz)  \
         else x.narrow(-1, 0, 1).sigmoid() - 0.5
         scale = self.sign * (1. / self.manifold.k - time * time) / \
@@ -109,7 +109,7 @@ class ConstCurveAgg(nn.Module):
             else lambda x, y: -manifold.dist(x, y) ** 2
         self.sign = -1. if isinstance(manifold, Lorentz) else 1.
 
-    def forward(self, x, edge_index):#对应文中公式4
+    def forward(self, x, edge_index):# Corresponds to formula 4 in the text
         src, dst = edge_index[0], edge_index[1]
         if self.use_att:
             query = self.query_linear(x)
@@ -117,12 +117,12 @@ class ConstCurveAgg(nn.Module):
             att_adj = 2 + 2 * self.manifold.cinner(query[dst], key[src])
             att_adj = att_adj / self.scale + self.bias
             att_adj = torch.sigmoid(att_adj)
-            support_t = scatter_sum(att_adj * x[dst], src, dim=0)#将每个目标节点 dst 的加权特征根据其对应的源节点 src 聚合,scatter_sum 将相同的 src 索引下的加权特征进行求和，从而更新源节点的特征。
+            support_t = scatter_sum(att_adj * x[dst], src, dim=0)# Aggregate the weighted features of each target node dst according to its corresponding source node src, scatter_sum sums the weighted features under the same src index to update the features of the source node.
         else:
             support_t = scatter_sum(x[dst], src, dim=0)
 
         denorm = self.sign * self.manifold.inner(None, support_t, keepdim=True)
-        denorm = denorm.abs().clamp_min(1e-8).sqrt()# clamp_min 防止除零错误
+        denorm = denorm.abs().clamp_min(1e-8).sqrt()# clamp_min prevents division by zero errors
         output = 1. / self.manifold.k.sqrt() * support_t / denorm
         return output
 
@@ -131,7 +131,7 @@ class ConstCurveAgg(nn.Module):
     # manifold = Lorentz()
     # manifold = Sphere()
 
-    # x = manifold.random_normal((3, 4))#流形的随机初始化
+    # x = manifold.random_normal((3, 4))# Random initialization of the manifold
     
     # edge_index = torch.tensor([[0, 1, 1, 2], [1, 2, 0, 1]], dtype=torch.long)
     # lin = ConstCurveLinear(manifold, 4, 4)

@@ -22,12 +22,11 @@ class SupervisedExp:
         if self.configs.use_gpu and torch.cuda.is_available():
             torch.cuda.set_device(self.configs.gpu)
             self.device = torch.device(f'cuda:{self.configs.gpu}')
-            # self.device = torch.device('cuda')
         else:
             self.device = torch.device('cpu')
 
         if pretrained_model is None:
-            pretrained_model = GeoGFM(configs=self.configs, n_layers=self.configs.n_layers, in_dim=self.configs.embed_dim,
+            pretrained_model = RGT(configs=self.configs, n_layers=self.configs.n_layers, in_dim=self.configs.embed_dim,
                                       hidden_dim=self.configs.hidden_dim, embed_dim=self.configs.embed_dim,
                                       bias=self.configs.bias,
                                       dropout=self.configs.dropout, activation=act_fn(self.configs.activation))
@@ -39,7 +38,7 @@ class SupervisedExp:
                 model_dict = pretrained_model.state_dict()
                 model_dict.update(pretrained_dict)
                 pretrained_model.load_state_dict(model_dict)
-        #不改变预训练模型的参数
+        # Do not change the parameters of the pretrained model
         if finetune:
             self.logger.info("----------Freezing weights-----------")
             for module in pretrained_model.modules():
@@ -217,7 +216,7 @@ class NodeClassification(SupervisedExp):
 
 class LinkPrediction(SupervisedExp):
     def __init__(self, configs, pretrained_model=None, load=False, finetune=False):
-        super(LinkPrediction, self).__init__(configs, pretrained_model, load, finetune)#这一行调用 父类 SupervisedExp 的 __init__ 方法。
+        super(LinkPrediction, self).__init__(configs, pretrained_model, load, finetune)# This line calls the __init__ method of the parent class SupervisedExp.
         self.lp_model = self.load_model()
 
     def load_data(self, split):
@@ -265,7 +264,7 @@ class LinkPrediction(SupervisedExp):
 
                 for data in tqdm(train_loader):
                     data = data.to(self.device)
-                    #进入训练
+                    # Enter training
                     loss, pred, label = self.train_step(data, optimizer)
                     epoch_loss.append(loss)
                     epoch_label.append(label)

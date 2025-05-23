@@ -26,7 +26,7 @@ class Euclidean(geoopt.manifolds.Euclidean):
             v = u
         return (u * v).sum(dim=-1, keepdim=keepdim)
 
-    def Frechet_mean(self, x, weights=None, dim=0, keepdim=False, sum_idx=None):#几何中点，这个方法的主要作用是在欧几里得空间中计算一组点的加权几何均值，同时确保结果经过适当的归一化处理。它在处理高维数据和流形优化问题时非常有用。
+    def Frechet_mean(self, x, weights=None, dim=0, keepdim=False, sum_idx=None):# Geometric midpoint, this method is mainly used to calculate the weighted geometric mean of a set of points in Euclidean space, while ensuring that the result is properly normalized. It is very useful when dealing with high-dimensional data and manifold optimization problems.
         if weights is None:
             z = torch.sum(x, dim=dim, keepdim=keepdim) if sum_idx is None \
                 else scatter_sum(x, index=sum_idx, dim=dim)

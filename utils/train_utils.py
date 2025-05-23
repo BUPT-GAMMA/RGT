@@ -22,7 +22,7 @@ def act_fn(act_str: str):
     elif act_str == 'elu':
         return F.elu
     elif act_str is None:
-        return lambda x: nn.Identity()(x)#恒等函数
+        return lambda x: nn.Identity()(x)
     else:
         raise NotImplementedError
 

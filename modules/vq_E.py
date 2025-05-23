@@ -570,7 +570,7 @@ class CosineSimCodebook(nn.Module):
             self.register_buffer('embed', embed)
 
     @torch.jit.ignore
-    def init_embed_(self, data, mask = None):#定义的初始化码本的函数
+    def init_embed_(self, data, mask = None):
         if self.initted:
             return
 
@@ -578,7 +578,7 @@ class CosineSimCodebook(nn.Module):
             c = data.shape[0]
             data = rearrange(data[mask], '(c n) d -> c n d', c = c)
 
-        embed, cluster_size = kmeans(#kmeans聚类，初始化码本
+        embed, cluster_size = kmeans(
             data,
             self.codebook_size,
             self.kmeans_iters,
@@ -621,7 +621,7 @@ class CosineSimCodebook(nn.Module):
         self.replace(batch_samples, batch_mask = expired_codes)
 
     @autocast(enabled = False)
-    def forward(#真正的余弦相似度的码本
+    def forward(
         self,
         x,
         sample_codebook_temp = None,
@@ -638,12 +638,12 @@ class CosineSimCodebook(nn.Module):
 
         dtype = x.dtype
 
-        flatten, ps = pack_one(x, 'h * d')#多头展平
+        flatten, ps = pack_one(x, 'h * d')
 
         if exists(mask):
             mask = repeat(mask, 'b n -> c (b h n)', c = flatten.shape[0], h = flatten.shape[-2] // (mask.shape[0] * mask.shape[1]))
 
-        self.init_embed_(flatten, mask = mask)#初始化
+        self.init_embed_(flatten, mask = mask)
 
         embed = self.embed if self.learnable_codebook else self.embed.detach()
 
@@ -728,17 +728,17 @@ class VectorQuantize_E(nn.Module):
         sync_update_v = 0. # the v that controls optimistic vs pessimistic update for synchronous update rule (21) https://minyoungg.github.io/vqtorch/assets/draft_050523.pdf
     ):
         super().__init__()
-        self.manifold = manifold#双曲流形
+        self.manifold = manifold# Hyperbolic manifold
         self.dim = dim
         self.heads = heads
         self.separate_codebook_per_head = separate_codebook_per_head
 
         codebook_dim = default(codebook_dim, dim)
-        codebook_input_dim = codebook_dim * heads#多头的话是维度变化
+        codebook_input_dim = codebook_dim * heads# If multi-headed, the dimension changes
 
         requires_projection = codebook_input_dim != dim
-        self.project_in = nn.Linear(dim, codebook_input_dim) if requires_projection else nn.Identity()#多头时候是32*4，4个头说明量化的维度增加了
-        self.project_out = nn.Linear(codebook_input_dim, dim) if requires_projection else nn.Identity()#投影回原始的维度，n*dim
+        self.project_in = nn.Linear(dim, codebook_input_dim) if requires_projection else nn.Identity()# If multi-headed, it is 32*4, 4 heads indicate that the quantization dimension has increased
+        self.project_out = nn.Linear(codebook_input_dim, dim) if requires_projection else nn.Identity()# Project back to the original dimension, n*dim
 
         self.has_projections = requires_projection
 
@@ -800,7 +800,7 @@ class VectorQuantize_E(nn.Module):
                 affine_param_codebook_decay = affine_param_codebook_decay,
             )
 
-        self._codebook = codebook_class(**codebook_kwargs)#初始化codebook
+        self._codebook = codebook_class(**codebook_kwargs)# Initialize the codebook
 
         self.in_place_codebook_optimizer = in_place_codebook_optimizer(self._codebook.parameters()) if exists(in_place_codebook_optimizer) else None
 
@@ -811,7 +811,7 @@ class VectorQuantize_E(nn.Module):
 
     @property
     def codebook(self):
-        codebook = self._codebook.embed#得到的是真正的码本
+        codebook = self._codebook.embed# Get the real codebook
 
         if self.separate_codebook_per_head:
             return codebook
@@ -871,11 +871,11 @@ class VectorQuantize_E(nn.Module):
 
         # rearrange inputs
 
-        if self.accept_image_fmap:#没运行
+        if self.accept_image_fmap:
             height, width = x.shape[-2:]
             x = rearrange(x, 'b c h w -> b (h w) c')
 
-        if need_transpose:#没运行
+        if need_transpose:
             x = rearrange(x, 'b d n -> b n d')
 
         # project input
@@ -902,18 +902,18 @@ class VectorQuantize_E(nn.Module):
 
         # quantize
 
-        quantize, embed_ind, distances = self._codebook(x, **codebook_forward_kwargs)#运行
+        quantize, embed_ind, distances = self._codebook(x, **codebook_forward_kwargs)# Run the codebook forward
 
         # one step in-place update
 
-        if should_inplace_optimize and self.training and not freeze_codebook:#没运行
+        if should_inplace_optimize and self.training and not freeze_codebook:
 
             if exists(mask):
                 loss = F.mse_loss(quantize, x.detach(), reduction = 'none')
 
                 loss_mask = mask
                 if is_multiheaded:
-                    loss_mask = repeat(mask, 'b n -> c (b h) n', c = loss.shape[0], h = loss.shape[1] // mask.shape[0])
+                    loss_mask = repeat(mask, 'b n -> b n h', h = loss.shape[1] // mask.shape[0])
 
                 loss = loss[loss_mask].mean()
 
@@ -928,14 +928,14 @@ class VectorQuantize_E(nn.Module):
 
             quantize, embed_ind, distances = self._codebook(x, **codebook_forward_kwargs)
 
-        if self.training:#运行
+        if self.training:
             # determine code to use for commitment loss
             maybe_detach = torch.detach if not self.learnable_codebook or freeze_codebook else identity
 
             commit_quantize = maybe_detach(quantize)            
 
             # straight through 
-            #直通估计要修改，如何改进直通估计
+            # Straight through estimate needs to be modified, how to improve straight through estimate
             quantize = x + (quantize - x).detach()
 
             if self.sync_update_v > 0.:
@@ -963,18 +963,18 @@ class VectorQuantize_E(nn.Module):
 
         # if returning cross entropy loss on codes that were passed in
 
-        if return_loss:#没运行
+        if return_loss:
             return quantize, calculate_ce_loss(indices)
 
         # transform embedding indices
 
-        if is_multiheaded:#运行
-            if self.separate_codebook_per_head:#运行
+        if is_multiheaded:
+            if self.separate_codebook_per_head:
                 embed_ind = rearrange(embed_ind, 'h b n -> b n h', h = heads)
             else:
                 embed_ind = rearrange(embed_ind, '1 (b h) n -> b n h', h = heads)
 
-        if self.accept_image_fmap:#没运行
+        if self.accept_image_fmap:
             embed_ind = rearrange(embed_ind, 'b (h w) ... -> b h w ...', h = height, w = width)
 
         if only_one:
@@ -984,9 +984,9 @@ class VectorQuantize_E(nn.Module):
 
         loss = torch.tensor([0.], device = device, requires_grad = self.training)
 
-        if self.training:#运行
-            if self.commitment_weight > 0:#运行
-                if self.commitment_use_cross_entropy_loss:#运行
+        if self.training:
+            if self.commitment_weight > 0:
+                if self.commitment_use_cross_entropy_loss:
                     if exists(mask):
                         ce_loss_mask = mask
                         if is_multiheaded:
@@ -1006,7 +1006,7 @@ class VectorQuantize_E(nn.Module):
 
                         commit_loss = commit_loss[loss_mask].mean()
                     else:
-                        commit_loss = F.mse_loss(commit_quantize, x)#运行
+                        commit_loss = F.mse_loss(commit_quantize, x)
 
                 loss = loss + commit_loss * self.commitment_weight
 
@@ -1040,15 +1040,15 @@ class VectorQuantize_E(nn.Module):
         # project out
 
         orig_quantize = quantize
-        quantize = self.project_out(quantize)#投影回原始的维度，n*dim
+        quantize = self.project_out(quantize)# Project back to the original dimension, n*dim
         quantize = quantize / (quantize.norm(dim=-1, keepdim=True) + 1e-8)
 
         # rearrange quantized embeddings
 
-        if need_transpose:#没运行
+        if need_transpose:
             quantize = rearrange(quantize, 'b n d -> b d n')
 
-        if self.accept_image_fmap:#没运行
+        if self.accept_image_fmap:
             quantize = rearrange(quantize, 'b (h w) c -> b c h w', h = height, w = width)
 
         if only_one:

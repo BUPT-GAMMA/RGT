@@ -27,12 +27,7 @@ def noop(*args, **kwargs):
 def identity(t):
     return t
 
-# def l2norm(t):
-#     return F.normalize(t, p = 2, dim = -1)
 def manifold_norm(manifold, t):
-    # t= manifold.logmap(t)
-    # norm= manifold.norm(t,keepdim=True)
-    
     sign = -1. if isinstance(manifold, Lorentz) else 1.
     norm = sign*manifold.inner(None, t, keepdim=True)
     norm = norm.abs().clamp_min(1e-8).sqrt()
@@ -57,16 +52,13 @@ def ema_inplace(old, new, decay):
     else:
         old.mul_(decay).add_(new * (1 - decay))
 
-def pack_one(t, pattern):#张量的打包与解包
+def pack_one(t, pattern):
     return pack([t], pattern)
 
 def unpack_one(t, ps, pattern):
     return unpack(t, ps, pattern)[0]
 
 def uniform_init(manifold, *shape):
-    # t = torch.empty(shape)
-    # nn.init.kaiming_uniform_(t)
-    #洛伦兹模型的随机初始化
     t = manifold.random_normal(shape, std=0.1)
     return manifold.projx(t)
 
@@ -296,8 +288,7 @@ class EuclideanCodebook(nn.Module):
         self.gumbel_sample = gumbel_sample
         self.sample_codebook_temp = sample_codebook_temp
 
-        assert not (use_ddp and num_codebooks > 1 and kmeans_init), 'kmeans init is not compatible with multiple codebooks in distributed environment for now'
-
+        assert not (use_ddp and num_codebooks > 1 and kmeans_init)
         self.sample_fn = sample_vectors_distributed if use_ddp and sync_kmeans else batched_sample_vectors
         self.kmeans_all_reduce_fn = distributed.all_reduce if use_ddp and sync_kmeans else noop
         self.all_reduce_fn = distributed.all_reduce if use_ddp else noop
@@ -378,23 +369,18 @@ class EuclideanCodebook(nn.Module):
 
         var_fn = partial(torch.var, unbiased = False)
 
-        # calculate codebook mean and variance
-
         embed = rearrange(embed, 'h ... d -> h (...) d')
 
         if self.training:
             self.update_with_decay('codebook_mean', reduce(embed, 'h n d -> h 1 d', 'mean'), self.affine_param_codebook_decay)
             self.update_with_decay('codebook_variance', reduce(embed, 'h n d -> h 1 d', var_fn), self.affine_param_codebook_decay)
 
-        # prepare batch data, which depends on whether it has masking
 
         data = rearrange(data, 'h ... d -> h (...) d')
 
         if exists(mask):
             c = data.shape[0]
             data = rearrange(data[mask], '(c n) d -> c n d', c = c)
-
-        # calculate batch mean and variance
 
         if not self.sync_affine_param:
             self.update_with_decay('batch_mean', reduce(data, 'h n d -> h 1 d', 'mean'), self.affine_param_batch_decay)
@@ -403,20 +389,14 @@ class EuclideanCodebook(nn.Module):
 
         num_vectors, device, dtype = data.shape[-2], data.device, data.dtype
 
-        # number of vectors, for denominator
-
         num_vectors = torch.tensor([num_vectors], device = device, dtype = dtype)
         distributed.all_reduce(num_vectors)
-
-        # calculate distributed mean
 
         batch_sum = reduce(data, 'h n d -> h 1 d', 'sum')
         distributed.all_reduce(batch_sum)
         batch_mean = batch_sum / num_vectors
 
         self.update_with_decay('batch_mean', batch_mean, self.affine_param_batch_decay)
-
-        # calculate distributed variance
 
         variance_numer = reduce((data - batch_mean) ** 2, 'h n d -> h 1 d', 'sum')
         distributed.all_reduce(variance_numer)
@@ -553,7 +533,7 @@ class CosineSimCodebook(nn.Module):
         self.ema_update = ema_update
         self.decay = decay
 
-        if not kmeans_init:#没有kmeans初始化,使用流形的初始化,代码里执行的是这个初始化
+        if not kmeans_init:
             embed = manifold_norm(self.manifold,uniform_init(self.manifold,num_codebooks, codebook_size, dim))
         else:
             embed = torch.zeros(num_codebooks, codebook_size, dim)
@@ -584,9 +564,9 @@ class CosineSimCodebook(nn.Module):
         else:
             self.register_buffer('embed', embed)
         self.sign = -1. if isinstance(manifold, Lorentz) else 1.
-        # self.project_in = ConstCurveLinear(manifold, dim, codebook_input_dim) if requires_projection else nn.Identity()
+      
     @torch.jit.ignore
-    def init_embed_(self, data, mask = None):#定义的初始化码本的函数
+    def init_embed_(self, data, mask = None):
         if self.initted:#False
             return
 
@@ -594,7 +574,7 @@ class CosineSimCodebook(nn.Module):
             c = data.shape[0]
             data = rearrange(data[mask], '(c n) d -> c n d', c = c)
 
-        embed, cluster_size = kmeans(#kmeans聚类，初始化码本
+        embed, cluster_size = kmeans(
             data,
             self.codebook_size,
             self.kmeans_iters,
@@ -637,7 +617,7 @@ class CosineSimCodebook(nn.Module):
         self.replace(batch_samples, batch_mask = expired_codes)
 
     @autocast(enabled = False)
-    def forward(#真正的余弦相似度的码本
+    def forward(
         self,
         manifold,
         x,
@@ -650,66 +630,51 @@ class CosineSimCodebook(nn.Module):
 
         x = x.float()
 
-        if needs_codebook_dim:#False,没运行
+        if needs_codebook_dim:
             x = rearrange(x, '... -> 1 ...')
 
         dtype = x.dtype
 
-        flatten, ps = pack_one(x, 'h * d')#多头展平([4, 385,1, 32])->([4, 385, 32])
+        flatten, ps = pack_one(x, 'h * d')
 
-        if exists(mask):#没运行
+        if exists(mask):
             mask = repeat(mask, 'b n -> c (b h n)', c = flatten.shape[0], h = flatten.shape[-2] // (mask.shape[0] * mask.shape[1]))
 
-        self.init_embed_(flatten, mask = mask)#初始化
-        #embed是初始化的码表，4，128，32维度
-        embed = self.embed if self.learnable_codebook else self.embed.detach()#调用self.embed，流形初始化码表
+        self.init_embed_(flatten, mask = mask)
+        embed = self.embed if self.learnable_codebook else self.embed.detach()
         def manifold_pairwise_similarity(manifold, x, y):
             x = x.unsqueeze(2)  # [h, n, 1, d]
-            y = y.unsqueeze(1)  # [h, 1, c, d]
-
-            # 计算内积 [h, n, c]
-            inner_xy = manifold.inner(x, y)  # 不要 keepdim=True
-
-            # 计算范数
+            y = y.unsqueeze(1)  # [h, 1, c, d]        
+            inner_xy = manifold.inner(x, y)  
             norm_x = manifold.norm(x)  # [h, n, 1]
             norm_y = manifold.norm(y)  # [h, 1, c]
-
-            # 防止除零
             eps = 1e-6
             norm_prod = norm_x * norm_y + eps  # [h, n, c]
 
-            # 归一化内积 -> 类似于余弦相似度
+          
             sim = inner_xy / norm_prod  # [h, n, c]
 
             return sim
 
         def manifold_pairwise_dist(manifold, x, y):
-            # x = x.unsqueeze(2)  # [h, n, 1, d]
-            # y = y.unsqueeze(1)  # [h, 1, c, d]
-            # sim = self.sign * self.manifold.inner(x, y, keepdim=True)
-            # # sim = sim.squeeze(-1)#维度统一
-            # #归一化流形空间的相似度
-            # denorm = sim.abs().clamp_min(1e-8).sqrt()# clamp_min 防止除零错误
-            # sim_norm = 1. / self.manifold.k.sqrt() * sim / denorm
             x = x.unsqueeze(2)  # [h, n, 1, d]
             y = y.unsqueeze(1)  # [h, 1, c, d]
             dist = manifold.dist(x, y)  # [h, n, c]
             return dist
-            # return sim_norm
+            
         dist = -manifold_pairwise_dist(self.manifold, flatten, embed)
-        # dist = einsum('h n d, h c d -> h n c', flatten, embed)
-#选择最相似的采样码本
+      
         embed_ind, embed_onehot = self.gumbel_sample(dist, dim = -1, temperature = sample_codebook_temp, training = self.training)
         embed_ind = unpack_one(embed_ind, ps, 'h *')
 
-        if self.training:#运行了
+        if self.training:
             unpacked_onehot = unpack_one(embed_onehot, ps, 'h * c')
             quantize = einsum('h b n c, h c d -> h b n d', unpacked_onehot, embed)
         else:
             quantize = batched_embedding(embed_ind, embed)
             
 
-        if self.training and self.ema_update and not freeze_codebook:#没运行
+        if self.training and self.ema_update and not freeze_codebook:
             if exists(mask):
                 embed_onehot[~mask] = 0.
 
@@ -732,7 +697,7 @@ class CosineSimCodebook(nn.Module):
             self.embed.data.copy_(manifold_norm(self.manifold,embed_normalized))
             self.expire_codes_(x)
 
-        if needs_codebook_dim:#没运行
+        if needs_codebook_dim:
             quantize, embed_ind = map(lambda t: rearrange(t, '1 ... -> ...'), (quantize, embed_ind))
 
         dist = unpack_one(dist, ps, 'h * d')
@@ -779,26 +744,25 @@ class VectorQuantize_R(nn.Module):
         sync_update_v = 0. # the v that controls optimistic vs pessimistic update for synchronous update rule (21) https://minyoungg.github.io/vqtorch/assets/draft_050523.pdf
     ):
         super().__init__()
-        self.manifold = manifold#双曲流形
+        self.manifold = manifold
         self.dim = dim
         self.heads = heads
         self.separate_codebook_per_head = separate_codebook_per_head
 
         codebook_dim = default(codebook_dim, dim)
-        codebook_input_dim = codebook_dim * heads#多头的话是维度变化
+        codebook_input_dim = codebook_dim * heads
 
         requires_projection = codebook_input_dim != dim
-        #要改为流形保持的线性映射
-        self.project_in = ConstCurveLinear(manifold, dim, codebook_input_dim) if requires_projection else nn.Identity()#多头时候是32*4，4个头说明量化的维度增加了
-        self.project_out = ConstCurveLinear(manifold, codebook_input_dim, dim) if requires_projection else nn.Identity()#投影回原始的维度，n*dim
-        # self.project_in = nn.Linear(dim, codebook_input_dim) if requires_projection else nn.Identity()#多头时候是32*4，4个头说明量化的维度增加了
-        # self.project_out = nn.Linear(codebook_input_dim, dim) if requires_projection else nn.Identity()#投影回原始的维度，n*dim
+
+        self.project_in = ConstCurveLinear(manifold, dim, codebook_input_dim) if requires_projection else nn.Identity()
+        self.project_out = ConstCurveLinear(manifold, codebook_input_dim, dim) if requires_projection else nn.Identity()
+
 
         self.has_projections = requires_projection
 
         self.eps = eps
         self.commitment_weight = commitment_weight
-        self.commitment_use_cross_entropy_loss = commitment_use_cross_entropy_loss # whether to use cross entropy loss to codebook as commitment loss
+        self.commitment_use_cross_entropy_loss = commitment_use_cross_entropy_loss 
 
         self.learnable_codebook = learnable_codebook
 
@@ -854,7 +818,7 @@ class VectorQuantize_R(nn.Module):
                 affine_param_codebook_decay = affine_param_codebook_decay,
             )
 
-        self._codebook = codebook_class(self.manifold, **codebook_kwargs)#初始化余弦相似度的codebook类对象
+        self._codebook = codebook_class(self.manifold, **codebook_kwargs)
 
         self.in_place_codebook_optimizer = in_place_codebook_optimizer(self._codebook.parameters()) if exists(in_place_codebook_optimizer) else None
 
@@ -865,7 +829,7 @@ class VectorQuantize_R(nn.Module):
 
     @property
     def codebook(self):
-        codebook = self._codebook.embed#得到的是真正的码本
+        codebook = self._codebook.embed
 
         if self.separate_codebook_per_head:
             return codebook
@@ -910,7 +874,7 @@ class VectorQuantize_R(nn.Module):
         sample_codebook_temp = None,
         freeze_codebook = False
     ):
-        orig_input = x #双曲空间的坐标
+        orig_input = x 
 
         only_one = x.ndim == 2
 
@@ -925,16 +889,16 @@ class VectorQuantize_R(nn.Module):
 
         # rearrange inputs
 
-        if self.accept_image_fmap:#没运行
+        if self.accept_image_fmap:
             height, width = x.shape[-2:]
             x = rearrange(x, 'b c h w -> b (h w) c')
 
-        if need_transpose:#没运行
+        if need_transpose:
             x = rearrange(x, 'b d n -> b n d')
 
         # project input
 
-        x = self.project_in(x)#多头的话是32*4，4个头说明量化的维度增加了
+        x = self.project_in(x)
 
         # handle multi-headed separate codebooks
 
@@ -944,7 +908,7 @@ class VectorQuantize_R(nn.Module):
 
         # l2norm for cosine sim, otherwise identity
 
-        x = self._codebook.transform_input(self.manifold, x)#改为流形空间的范数,防止计算相似度分母出问题
+        x = self._codebook.transform_input(self.manifold, x)
 
         # codebook forward kwargs
 
@@ -956,11 +920,11 @@ class VectorQuantize_R(nn.Module):
 
         # quantize
 
-        quantize, embed_ind, distances = self._codebook(self.manifold,x, **codebook_forward_kwargs)#调用余弦相似度的码表,跳入余弦相似度类的前向传播
+        quantize, embed_ind, distances = self._codebook(self.manifold,x, **codebook_forward_kwargs)
 
         # one step in-place update
 
-        if should_inplace_optimize and self.training and not freeze_codebook:#没运行
+        if should_inplace_optimize and self.training and not freeze_codebook:
 
             if exists(mask):
                 loss = F.mse_loss(quantize, x.detach(), reduction = 'none')
@@ -982,21 +946,19 @@ class VectorQuantize_R(nn.Module):
 
             quantize, embed_ind, distances = self._codebook(self.manifold,x, **codebook_forward_kwargs)
 
-        if self.training:#运行
+        if self.training:
             # determine code to use for commitment loss
             maybe_detach = torch.detach if not self.learnable_codebook or freeze_codebook else identity
 
             commit_quantize = maybe_detach(quantize)            
 
-            # straight through 
-            #直通估计要修改，如何改进直通估计，通过流形的logmap和expmap，实现流形上的直通估计
-            # quantize = x + (quantize - x).detach()
+            # RSTE
             x = self.manifold.projx(x)
             quantize = self.manifold.projx(quantize)
 
-            diff = self.manifold.logmap(x, quantize)  # 差异向量（在x的切空间）
-            diff = diff.detach()                 # 不让误差反向传播
-            quantize = self.manifold.expmap(x, diff)   # 从x出发走diff
+            diff = self.manifold.logmap(x, quantize)  
+            diff = diff.detach()                
+            quantize = self.manifold.expmap(x, diff)  
             
 
             if self.sync_update_v > 0.:
@@ -1027,26 +989,25 @@ class VectorQuantize_R(nn.Module):
         if return_loss:
             return quantize, calculate_ce_loss(indices)
 
-        # transform embedding indices
 
-        if is_multiheaded:#运行
+        if is_multiheaded:
             if self.separate_codebook_per_head:
                 embed_ind = rearrange(embed_ind, 'h b n -> b n h', h = heads)
             else:
                 embed_ind = rearrange(embed_ind, '1 (b h) n -> b n h', h = heads)
 
-        if self.accept_image_fmap:#没运行
+        if self.accept_image_fmap:
             embed_ind = rearrange(embed_ind, 'b (h w) ... -> b h w ...', h = height, w = width)
 
-        if only_one:#运行
+        if only_one:
             embed_ind = rearrange(embed_ind, 'b 1 ... -> b ...')
 
         # aggregate loss
 
-        loss = torch.tensor([0.], device = device, requires_grad = self.training)#初始化损失值
+        loss = torch.tensor([0.], device = device, requires_grad = self.training)
 
-        if self.training:#运行
-            if self.commitment_weight > 0:#运行
+        if self.training:
+            if self.commitment_weight > 0:
                 if self.commitment_use_cross_entropy_loss:
                     if exists(mask):
                         ce_loss_mask = mask
@@ -1056,9 +1017,9 @@ class VectorQuantize_R(nn.Module):
                         embed_ind.masked_fill_(~ce_loss_mask, -1)
 
                     commit_loss = calculate_ce_loss(embed_ind)
-                else:#运行
+                else:
                     if exists(mask):
-                        # with variable lengthed sequences
+                    
                         commit_loss = F.mse_loss(commit_quantize, x, reduction = 'none')
 
                         loss_mask = mask
@@ -1066,21 +1027,14 @@ class VectorQuantize_R(nn.Module):
                             loss_mask = repeat(loss_mask, 'b n -> c (b h) n', c = commit_loss.shape[0], h = commit_loss.shape[1] // mask.shape[0])
 
                         commit_loss = commit_loss[loss_mask].mean()
-                    else:#运行
-                        #计算损失值，设计黎曼直通估计对应的提交损失，而不是用mse损失
-                        # log_vec = self.manifold.logmap(x, commit_quantize.detach())
-                        # commit_loss = (log_vec ** 2).sum(dim=-1).mean()
-                        # commit_loss = self.manifold.norm(self.manifold.logmap(x, commit_quantize))**2
-                        # commit_loss = commit_loss.mean()
+                    else:
                         commit_loss =  self.manifold.dist(x, commit_quantize).pow(2).mean()
-                        # commit_loss = F.mse_loss(commit_quantize, x)
+                        
 
                 loss = loss + commit_loss * self.commitment_weight
 
             if self.has_codebook_orthogonal_loss:
                 codebook = self._codebook.embed
-
-                # only calculate orthogonal loss for the activated codes for this batch
 
                 if self.orthogonal_reg_active_codes_only:
                     assert not (is_multiheaded and self.separate_codebook_per_head), 'orthogonal regularization for only active codes not compatible with multi-headed with separate codebooks yet'
@@ -1101,20 +1055,20 @@ class VectorQuantize_R(nn.Module):
         if is_multiheaded:
             if self.separate_codebook_per_head:
                 quantize = rearrange(quantize, 'h b n d -> b n (h d)', h = heads)
-            else:#运行
+            else:
                 quantize = rearrange(quantize, '1 (b h) n d -> b n (h d)', h = heads)
 
         # project out
 
         orig_quantize = quantize
-        quantize = self.project_out(quantize)#投影回原始的维度，n*dim
+        quantize = self.project_out(quantize)
 
         # rearrange quantized embeddings
 
-        if need_transpose:#没运行
+        if need_transpose:
             quantize = rearrange(quantize, 'b n d -> b d n')
 
-        if self.accept_image_fmap:#没运行
+        if self.accept_image_fmap:
             quantize = rearrange(quantize, 'b (h w) c -> b c h w', h = height, w = width)
 
         if only_one:

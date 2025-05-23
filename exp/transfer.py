@@ -23,10 +23,6 @@ class FewShotNC:
         if self.configs.use_gpu and torch.cuda.is_available():
             torch.cuda.set_device(self.configs.gpu)
             self.device = torch.device(f'cuda:{self.configs.gpu}')
-            # self.device = torch.device('cuda')
-            # assert self.configs.gpu < torch.cuda.device_count(), \
-            #     f"GPU ID {self.configs.gpu} exceeds available GPUs ({torch.cuda.device_count()})"
-            # self.device = torch.device(f'cuda:{self.configs.gpu}')
         else:
             self.device = torch.device('cpu')
         self.load_word2vec(self.configs.pretrained_word2vec)
@@ -145,7 +141,7 @@ class FewShotNC:
                          f"macro_f1={macro_f1 * 100: .2f}%")
         return test_acc, weighted_f1, macro_f1
 
-    def _train_step(self, load, data_name, train_epochs, lr, finetune=False):#微调训练的是分类头，而不是预训练模型
+    def _train_step(self, load, data_name, train_epochs, lr, finetune=False):# Fine-tune the classification head, not the pretrained model
         if load:
             load_path = os.path.join(self.configs.checkpoints, self.configs.trained_model_path_FSL) + f".pt"
             self.logger.info(f"---------------Loading trained models from {load_path}-------------")
@@ -186,8 +182,6 @@ class FewShotNC:
 
     def load_word2vec(self, word2vec_path='glove-wiki-gigaword-100'):
         self.word2vec = api.load(word2vec_path)
-    # def load_word2vec(self, word2vec_path='./glove_model/glove-wiki-gigaword-100.model'):
-    #     self.word2vec = KeyedVectors.load_word2vec_format(word2vec_path)
    
     def get_class_embedding(self, supp_sets: list, query_set: str):
         sp_pattern = r'[ -.%]+'
