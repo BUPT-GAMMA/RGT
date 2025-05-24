@@ -67,7 +67,7 @@ class LinkPredHead(nn.Module):
         manifold_S = self.pretrained_model.manifold_S    
         x_h = manifold_H.logmap0(q_H)
         x_s = manifold_S.logmap0(q_S)
-        x = torch.concat([data.x, x_h, x_s,q_E], dim=-1)# Concatenate data.x, x_h, x_s
+        x = torch.concat([data.x, x_h, x_s,q_E], dim=-1)
         x = self.head(x)
 
         x_src = x[data.edge_label_index[0]]
@@ -95,12 +95,12 @@ class GraphClsHead(nn.Module):
         :param data
         :return:
         """
-        x_E, x_H, x_S = self.pretrained_model(data)
+        x_E, x_H, x_S,q_E, q_H, q_S, _,_,_ = self.pretrained_model(data)
         manifold_H = self.pretrained_model.manifold_H
         manifold_S = self.pretrained_model.manifold_S
         x_h = manifold_H.logmap0(x_H)
         x_s = manifold_S.logmap0(x_S)
-        x = torch.concat([data.x, x_h, x_s], dim=-1)
+        x = torch.concat([data.x, x_h, x_s, q_E], dim=-1)
         x = scatter_mean(x, data.batch, dim=0)
         return self.head(self.drop(x))
 

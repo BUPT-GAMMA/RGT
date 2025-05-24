@@ -91,7 +91,7 @@ def gumbel_sample(
         return ind, one_hot
 
     # use reinmax for better second-order accuracy - https://arxiv.org/abs/2304.08612
-    # algorithm 2
+  
 
     if reinmax:
         π0 = logits.softmax(dim = dim)
@@ -233,7 +233,7 @@ def batched_embedding(indices, embeds):
     embeds = repeat(embeds, 'h c d -> h b c d', b = batch)
     return embeds.gather(2, indices)
 
-# regularization losses
+
 
 def orthogonal_loss_fn(manifold, t):
     # eq (2) from https://arxiv.org/abs/2112.00384
@@ -242,7 +242,6 @@ def orthogonal_loss_fn(manifold, t):
     cosine_sim = einsum('h i d, h j d -> h i j', normed_codes, normed_codes)
     return (cosine_sim ** 2).sum() / (h * n ** 2) - (1 / n)
 
-# distance types
 
 class EuclideanCodebook(nn.Module):
     def __init__(
@@ -732,12 +731,12 @@ class VectorQuantize_R(nn.Module):
         stochastic_sample_codes = False,
         sample_codebook_temp = 1.,
         straight_through = False,
-        reinmax = False,  # using reinmax for improved straight-through, assuming straight through helps at all
+        reinmax = False,  
         sync_codebook = None,
         sync_affine_param = False,
         ema_update = True,
         learnable_codebook = True,
-        in_place_codebook_optimizer: Callable[..., Optimizer] = None, # Optimizer used to update the codebook embedding if using learnable_codebook
+        in_place_codebook_optimizer: Callable[..., Optimizer] = None, 
         affine_param = False,
         affine_param_batch_decay = 0.99,
         affine_param_codebook_decay = 0.9,
@@ -878,14 +877,14 @@ class VectorQuantize_R(nn.Module):
 
         only_one = x.ndim == 2
 
-        if only_one:  #
-            assert not exists(mask) #mask是None
+        if only_one: 
+            assert not exists(mask) 
             x = rearrange(x, 'b d -> b 1 d')
 
         shape, device, heads, is_multiheaded, codebook_size, return_loss = x.shape, x.device, self.heads, self.heads > 1, self.codebook_size, exists(indices)
 
-        need_transpose = not self.channel_last and not self.accept_image_fmap#false
-        should_inplace_optimize = exists(self.in_place_codebook_optimizer)#false
+        need_transpose = not self.channel_last and not self.accept_image_fmap
+        should_inplace_optimize = exists(self.in_place_codebook_optimizer)
 
         # rearrange inputs
 
@@ -906,23 +905,20 @@ class VectorQuantize_R(nn.Module):
             ein_rhs_eq = 'h b n d' if self.separate_codebook_per_head else '1 (b h) n d'
             x = rearrange(x, f'b n (h d) -> {ein_rhs_eq}', h = heads)
 
-        # l2norm for cosine sim, otherwise identity
 
         x = self._codebook.transform_input(self.manifold, x)
 
-        # codebook forward kwargs
 
         codebook_forward_kwargs = dict(         
-            sample_codebook_temp = sample_codebook_temp,#None
-            mask = mask,#None
-            freeze_codebook = freeze_codebook#false
+            sample_codebook_temp = sample_codebook_temp,
+            mask = mask,
+            freeze_codebook = freeze_codebook
         )
 
         # quantize
 
         quantize, embed_ind, distances = self._codebook(self.manifold,x, **codebook_forward_kwargs)
 
-        # one step in-place update
 
         if should_inplace_optimize and self.training and not freeze_codebook:
 
@@ -942,12 +938,12 @@ class VectorQuantize_R(nn.Module):
             self.in_place_codebook_optimizer.step()
             self.in_place_codebook_optimizer.zero_grad()
 
-            # quantize again
+       
 
             quantize, embed_ind, distances = self._codebook(self.manifold,x, **codebook_forward_kwargs)
 
         if self.training:
-            # determine code to use for commitment loss
+            
             maybe_detach = torch.detach if not self.learnable_codebook or freeze_codebook else identity
 
             commit_quantize = maybe_detach(quantize)            
@@ -965,8 +961,6 @@ class VectorQuantize_R(nn.Module):
                 # (21) in https://minyoungg.github.io/vqtorch/assets/draft_050523.pdf
                 quantize = quantize + self.sync_update_v * (quantize - quantize.detach())
 
-        # function for calculating cross entropy loss to distance matrix
-        # used for (1) naturalspeech2 training residual vq latents to be close to the correct codes and (2) cross-entropy based commitment loss
 
         def calculate_ce_loss(codes):
             if not is_multiheaded:
@@ -984,7 +978,6 @@ class VectorQuantize_R(nn.Module):
 
             return ce_loss
 
-        # if returning cross entropy loss on codes that were passed in
 
         if return_loss:
             return quantize, calculate_ce_loss(indices)
@@ -1002,7 +995,6 @@ class VectorQuantize_R(nn.Module):
         if only_one:
             embed_ind = rearrange(embed_ind, 'b 1 ... -> b ...')
 
-        # aggregate loss
 
         loss = torch.tensor([0.], device = device, requires_grad = self.training)
 
@@ -1075,7 +1067,6 @@ class VectorQuantize_R(nn.Module):
             orig_quantize = rearrange(orig_quantize, 'b 1 d -> b d')
             quantize = rearrange(quantize, 'b 1 d -> b d')
 
-        # if masking, only return quantized for where mask has True
 
         if exists(mask):
             quantize = torch.where(

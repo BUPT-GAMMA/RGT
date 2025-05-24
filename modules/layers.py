@@ -23,7 +23,7 @@ class EuclideanEncoder(nn.Module):
 
     def forward(self, x):
         x = self.activation(self.lin(x))
-        x = self.proj(F.dropout(x, p=self.drop, training=self.training))# Some neurons are dropped out to prevent overfitting
+        x = self.proj(F.dropout(x, p=self.drop, training=self.training))
         x = x / (x.norm(dim=-1, keepdim=True) + 1e-8)
         return x
 
@@ -33,12 +33,12 @@ class ManifoldEncoder(nn.Module):
         super().__init__()
         self.manifold = manifold
         self.lin = ConstCurveLinear(manifold, in_dim, out_dim, bias=bias, dropout=dropout, activation=activation)
-        self.agg = ConstCurveAgg(manifold, out_dim, dropout, use_att=False)#注意力聚合
+        self.agg = ConstCurveAgg(manifold, out_dim, dropout, use_att=False)
 
     def forward(self, x, edge_index):
-        x = self.manifold.expmap0(x)# Map x spectral features to the manifold as coordinates, expmap0(x) maps x from the tangent space to a point near the origin on the manifold, ensuring that the mapping result satisfies the geometric structure of the manifold
-        x = self.lin(x)# Perform a linear transformation on the x coordinates to obtain new coordinates that preserve the manifold
-        x = self.agg(x, edge_index)# Aggregate the x coordinates to obtain new coordinates
+        x = self.manifold.expmap0(x)
+        x = self.lin(x)
+        x = self.agg(x, edge_index)
         return x
 
 
@@ -65,11 +65,11 @@ class ConstCurveLinear(nn.Module):
         self.scale = nn.Parameter(torch.ones(()) * math.log(scale), requires_grad=not fixscale)
         self.sign = -1. if isinstance(manifold, Lorentz) else 1.
 
-    def forward(self, x):# Corresponds to formula 3 in the text, manifold-preserving linear operation
+    def forward(self, x):
         if self.activation is not None:
             x = self.activation(x)
         x = self.weight(self.dropout(x))
-        x_narrow = x.narrow(-1, 1, x.shape[-1] - 1)# Corresponds to the formula where x removes xt to get xs, -1 means the last dimension, usually the feature dimension, 1 means starting from the second dimension, x.shape[-1] - 1 means starting from the second dimension, taking x.shape[-1] - 1 dimensions
+        x_narrow = x.narrow(-1, 1, x.shape[-1] - 1)
         time = x.narrow(-1, 0, 1).sigmoid() * self.scale.exp() + 1.1 if isinstance(self.manifold, Lorentz)  \
         else x.narrow(-1, 0, 1).sigmoid() - 0.5
         scale = self.sign * (1. / self.manifold.k - time * time) / \
@@ -109,7 +109,7 @@ class ConstCurveAgg(nn.Module):
             else lambda x, y: -manifold.dist(x, y) ** 2
         self.sign = -1. if isinstance(manifold, Lorentz) else 1.
 
-    def forward(self, x, edge_index):# Corresponds to formula 4 in the text
+    def forward(self, x, edge_index):
         src, dst = edge_index[0], edge_index[1]
         if self.use_att:
             query = self.query_linear(x)
@@ -117,32 +117,11 @@ class ConstCurveAgg(nn.Module):
             att_adj = 2 + 2 * self.manifold.cinner(query[dst], key[src])
             att_adj = att_adj / self.scale + self.bias
             att_adj = torch.sigmoid(att_adj)
-            support_t = scatter_sum(att_adj * x[dst], src, dim=0)# Aggregate the weighted features of each target node dst according to its corresponding source node src, scatter_sum sums the weighted features under the same src index to update the features of the source node.
+            support_t = scatter_sum(att_adj * x[dst], src, dim=0)
         else:
             support_t = scatter_sum(x[dst], src, dim=0)
 
         denorm = self.sign * self.manifold.inner(None, support_t, keepdim=True)
-        denorm = denorm.abs().clamp_min(1e-8).sqrt()# clamp_min prevents division by zero errors
+        denorm = denorm.abs().clamp_min(1e-8).sqrt()
         output = 1. / self.manifold.k.sqrt() * support_t / denorm
         return output
-
-
-# if __name__ == '__main__':
-    # manifold = Lorentz()
-    # manifold = Sphere()
-
-    # x = manifold.random_normal((3, 4))# Random initialization of the manifold
-    
-    # edge_index = torch.tensor([[0, 1, 1, 2], [1, 2, 0, 1]], dtype=torch.long)
-    # lin = ConstCurveLinear(manifold, 4, 4)
-    # y = lin(x)
-    # print(manifold.check_point_on_manifold(y))
-    # agg = ConstCurveAgg(manifold, 4, 0.1, True)
-    # z = agg(y, edge_index)
-    # print(z.shape)
-    # print(manifold.check_point_on_manifold(z))
-
-    # x = torch.randn((3, 4))
-    # encoder = ManifoldEncoder(manifold, 4, 4)
-    # y = encoder(x)
-    # print(manifold.check_point_on_manifold(y))

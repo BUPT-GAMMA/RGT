@@ -77,10 +77,10 @@ class EuclideanStructureLearner(nn.Module):
 
     def forward(self, x_E, batch_sequence):
         """
-        Local Attention based on BFS tree structure inherit from a sub-graph.
-        :param x_H: Hyperbolic representation of nodes
-        :param batch_tree: a batch graph with tree-graphs from one graph.
-        :return: New Hyperbolic representation of nodes.
+        Local Attention based on BFS sequence structure inherit from a sub-graph.
+        :param x_E: Euclidean representation of nodes
+        :param batch_sequence: a batch graph with sequence from one graph.
+        :return: New Euclidean representation of nodes.
         """
         num_seeds = len(batch_sequence)
         node_labels = torch.arange(x_E.shape[0], device=x_E.device).repeat(num_seeds)
@@ -117,10 +117,6 @@ class CrossManifoldAttention(nn.Module):
         agg_index = agg_index if agg_index is not None else src
 
         qk = torch.cat([q[src], k[dst]], dim=-1)
-        # qk= qk.to(torch.float32)
-        # if qk.size(0) == 0:
-        #     return torch.empty(0, device=qk.device)  # or torch.zeros(...) depending on downstream
-        # assert qk.size(0) > 0, "qk is empty!"
         score = self.scalar_map(qk).squeeze(-1)
         score = scatter_softmax(score, src, dim=-1)
 
@@ -135,50 +131,31 @@ class CrossManifoldAttention(nn.Module):
 class EuclideanAttention(nn.Module):
     def __init__(self, manifold_E, in_dim, hidden_dim, out_dim, dropout):
         super(EuclideanAttention, self).__init__()
-        # Define linear transformation in Euclidean space
         self.q_lin = nn.Linear(in_dim, hidden_dim, bias=False)
         self.k_lin = nn.Linear(in_dim, hidden_dim, bias=False)
-        self.v_lin = nn.Linear(in_dim, hidden_dim, bias=False)
-        # self.weight = nn.Linear(hidden_dim, out_dim, bias=False) 
+        self.v_lin = nn.Linear(in_dim, hidden_dim, bias=False)    
         self.manifold_E = manifold_E
-        # Calculate the mapping of attention scores
         self.scalar_map = nn.Sequential(
             nn.Linear(2 * hidden_dim, 1, bias=False),
             nn.LeakyReLU()
         )
-        
-        # Output linear transformation
         self.proj = nn.Linear(hidden_dim, out_dim, bias=False)
-        
-        # Dropout layer
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x_q, x_k, x_v, edge_index, agg_index=None):
-        # Linear transformation to get q, k, v
         q = self.q_lin(x_q)
         k = self.k_lin(x_k)
         v = self.v_lin(x_v)
-        
-        # Get source node and target node
         src, dst = edge_index[0], edge_index[1]
-        
-        # If agg_index is not given, it defaults to the source node index
+    
         agg_index = agg_index if agg_index is not None else src
-
-        # Calculate the concatenation of q and k to calculate attention scores
         qk = torch.cat([q[src], k[dst]], dim=-1)
-        
-        # Calculate attention scores and perform softmax normalization
         score = self.scalar_map(qk).squeeze(-1)
         score = scatter_softmax(score, src, dim=-1)
         
-        # Calculate attention aggregation results
-        score_expanded = score.unsqueeze(1)  # [N] -> [N, 1]
-        v_expanded = v[dst]  # [M, D] (D is feature dimension)
-        out = scatter_sum(score_expanded * v_expanded, agg_index, dim=0, out=self.manifold_E.origin(q.shape, device=q.device))
-        # out = scatter_sum(score_expanded * v_expanded, agg_index, dim=0)
-        
-        # Apply output linear transformation
+        score_expanded = score.unsqueeze(1)  
+        v_expanded = v[dst]  
+        out = scatter_sum(score_expanded * v_expanded, agg_index, dim=0, out=self.manifold_E.origin(q.shape, device=q.device))      
         out = self.proj(out)
         # Normalization
         out = out / (out.norm(dim=-1, keepdim=True)+1e-8)

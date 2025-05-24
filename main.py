@@ -107,7 +107,6 @@ parser.add_argument('--load', action='store_false', help='load pretrained model 
 parser.add_argument('--finetune', action='store_false', help='whether fine tune')
 
 configs = parser.parse_args()
-#先检查路径是否存在，再执行后边的训练和测试
 if not os.path.exists(configs.checkpoints):
     os.mkdir(configs.checkpoints)
 if not os.path.exists(configs.log_dir):

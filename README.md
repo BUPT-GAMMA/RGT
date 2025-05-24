@@ -23,12 +23,12 @@ you can change the param ```--pretrain_datasets```.
 For the downstream tasks, if you want to run node classification, 
 for example, you can use
 ```shell
-source ./scripts/NC/github.sh
+source ./scripts/NC/cora.sh
 ```
 
 For Link Prediction task, you can run
 ```shell
-source ./scripts/LP/citeseer.sh
+source ./scripts/LP/cora.sh
 ```
 
 If you do not want to load pretrained model for downstream tasks,

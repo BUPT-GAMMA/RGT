@@ -85,7 +85,7 @@ def gumbel_sample(
         return ind, one_hot
 
     # use reinmax for better second-order accuracy - https://arxiv.org/abs/2304.08612
-    # algorithm 2
+  
 
     if reinmax:
         π0 = logits.softmax(dim = dim)
@@ -227,7 +227,7 @@ def batched_embedding(indices, embeds):
     embeds = repeat(embeds, 'h c d -> h b c d', b = batch)
     return embeds.gather(2, indices)
 
-# regularization losses
+
 
 def orthogonal_loss_fn(t):
     # eq (2) from https://arxiv.org/abs/2112.00384
@@ -236,7 +236,7 @@ def orthogonal_loss_fn(t):
     cosine_sim = einsum('h i d, h j d -> h i j', normed_codes, normed_codes)
     return (cosine_sim ** 2).sum() / (h * n ** 2) - (1 / n)
 
-# distance types
+
 
 class EuclideanCodebook(nn.Module):
     def __init__(
@@ -716,35 +716,35 @@ class VectorQuantize_E(nn.Module):
         stochastic_sample_codes = False,
         sample_codebook_temp = 1.,
         straight_through = False,
-        reinmax = False,  # using reinmax for improved straight-through, assuming straight through helps at all
+        reinmax = False,  
         sync_codebook = None,
         sync_affine_param = False,
         ema_update = True,
         learnable_codebook = False,
-        in_place_codebook_optimizer: Callable[..., Optimizer] = None, # Optimizer used to update the codebook embedding if using learnable_codebook
+        in_place_codebook_optimizer: Callable[..., Optimizer] = None,
         affine_param = False,
         affine_param_batch_decay = 0.99,
         affine_param_codebook_decay = 0.9,
         sync_update_v = 0. # the v that controls optimistic vs pessimistic update for synchronous update rule (21) https://minyoungg.github.io/vqtorch/assets/draft_050523.pdf
     ):
         super().__init__()
-        self.manifold = manifold# Hyperbolic manifold
+        self.manifold = manifold
         self.dim = dim
         self.heads = heads
         self.separate_codebook_per_head = separate_codebook_per_head
 
         codebook_dim = default(codebook_dim, dim)
-        codebook_input_dim = codebook_dim * heads# If multi-headed, the dimension changes
+        codebook_input_dim = codebook_dim * heads
 
         requires_projection = codebook_input_dim != dim
-        self.project_in = nn.Linear(dim, codebook_input_dim) if requires_projection else nn.Identity()# If multi-headed, it is 32*4, 4 heads indicate that the quantization dimension has increased
-        self.project_out = nn.Linear(codebook_input_dim, dim) if requires_projection else nn.Identity()# Project back to the original dimension, n*dim
+        self.project_in = nn.Linear(dim, codebook_input_dim) if requires_projection else nn.Identity()
+        self.project_out = nn.Linear(codebook_input_dim, dim) if requires_projection else nn.Identity()
 
         self.has_projections = requires_projection
 
         self.eps = eps
         self.commitment_weight = commitment_weight
-        self.commitment_use_cross_entropy_loss = commitment_use_cross_entropy_loss # whether to use cross entropy loss to codebook as commitment loss
+        self.commitment_use_cross_entropy_loss = commitment_use_cross_entropy_loss 
 
         self.learnable_codebook = learnable_codebook
 
@@ -800,7 +800,7 @@ class VectorQuantize_E(nn.Module):
                 affine_param_codebook_decay = affine_param_codebook_decay,
             )
 
-        self._codebook = codebook_class(**codebook_kwargs)# Initialize the codebook
+        self._codebook = codebook_class(**codebook_kwargs)
 
         self.in_place_codebook_optimizer = in_place_codebook_optimizer(self._codebook.parameters()) if exists(in_place_codebook_optimizer) else None
 
@@ -811,7 +811,7 @@ class VectorQuantize_E(nn.Module):
 
     @property
     def codebook(self):
-        codebook = self._codebook.embed# Get the real codebook
+        codebook = self._codebook.embed
 
         if self.separate_codebook_per_head:
             return codebook
@@ -904,7 +904,7 @@ class VectorQuantize_E(nn.Module):
 
         quantize, embed_ind, distances = self._codebook(x, **codebook_forward_kwargs)# Run the codebook forward
 
-        # one step in-place update
+
 
         if should_inplace_optimize and self.training and not freeze_codebook:
 
@@ -924,27 +924,24 @@ class VectorQuantize_E(nn.Module):
             self.in_place_codebook_optimizer.step()
             self.in_place_codebook_optimizer.zero_grad()
 
-            # quantize again
+            
 
             quantize, embed_ind, distances = self._codebook(x, **codebook_forward_kwargs)
 
         if self.training:
-            # determine code to use for commitment loss
+           
             maybe_detach = torch.detach if not self.learnable_codebook or freeze_codebook else identity
 
             commit_quantize = maybe_detach(quantize)            
 
-            # straight through 
-            # Straight through estimate needs to be modified, how to improve straight through estimate
+            
             quantize = x + (quantize - x).detach()
 
             if self.sync_update_v > 0.:
                 # (21) in https://minyoungg.github.io/vqtorch/assets/draft_050523.pdf
                 quantize = quantize + self.sync_update_v * (quantize - quantize.detach())
 
-        # function for calculating cross entropy loss to distance matrix
-        # used for (1) naturalspeech2 training residual vq latents to be close to the correct codes and (2) cross-entropy based commitment loss
-
+        
         def calculate_ce_loss(codes):
             if not is_multiheaded:
                 dist_einops_eq = '1 b n l -> b l n'
@@ -961,12 +958,10 @@ class VectorQuantize_E(nn.Module):
 
             return ce_loss
 
-        # if returning cross entropy loss on codes that were passed in
 
         if return_loss:
             return quantize, calculate_ce_loss(indices)
 
-        # transform embedding indices
 
         if is_multiheaded:
             if self.separate_codebook_per_head:
@@ -980,7 +975,6 @@ class VectorQuantize_E(nn.Module):
         if only_one:
             embed_ind = rearrange(embed_ind, 'b 1 ... -> b ...')
 
-        # aggregate loss
 
         loss = torch.tensor([0.], device = device, requires_grad = self.training)
 
@@ -997,7 +991,7 @@ class VectorQuantize_E(nn.Module):
                     commit_loss = calculate_ce_loss(embed_ind)
                 else:
                     if exists(mask):
-                        # with variable lengthed sequences
+                       
                         commit_loss = F.mse_loss(commit_quantize, x, reduction = 'none')
 
                         loss_mask = mask
@@ -1012,8 +1006,6 @@ class VectorQuantize_E(nn.Module):
 
             if self.has_codebook_orthogonal_loss:
                 codebook = self._codebook.embed
-
-                # only calculate orthogonal loss for the activated codes for this batch
 
                 if self.orthogonal_reg_active_codes_only:
                     assert not (is_multiheaded and self.separate_codebook_per_head), 'orthogonal regularization for only active codes not compatible with multi-headed with separate codebooks yet'
@@ -1055,8 +1047,7 @@ class VectorQuantize_E(nn.Module):
             orig_quantize = rearrange(orig_quantize, 'b 1 d -> b d')
             quantize = rearrange(quantize, 'b 1 d -> b d')
 
-        # if masking, only return quantized for where mask has True
-
+    
         if exists(mask):
             quantize = torch.where(
                 rearrange(mask, '... -> ... 1'),

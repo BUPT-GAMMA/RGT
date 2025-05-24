@@ -38,7 +38,6 @@ class SupervisedExp:
                 model_dict = pretrained_model.state_dict()
                 model_dict.update(pretrained_dict)
                 pretrained_model.load_state_dict(model_dict)
-        # Do not change the parameters of the pretrained model
         if finetune:
             self.logger.info("----------Freezing weights-----------")
             for module in pretrained_model.modules():
@@ -120,7 +119,7 @@ class NodeClassification(SupervisedExp):
                     epoch_loss.append(loss)
                     trues.append(true)
                     preds.append(pred)
-                trues = np.concatenate(trues, axis=-1)#axis=-1 表示trues列表在最后一个维度上拼接
+                trues = np.concatenate(trues, axis=-1)
                 preds = np.concatenate(preds, axis=-1)
                 train_loss = np.mean(epoch_loss)
                 train_acc = cal_accuracy(preds, trues)
@@ -216,7 +215,7 @@ class NodeClassification(SupervisedExp):
 
 class LinkPrediction(SupervisedExp):
     def __init__(self, configs, pretrained_model=None, load=False, finetune=False):
-        super(LinkPrediction, self).__init__(configs, pretrained_model, load, finetune)# This line calls the __init__ method of the parent class SupervisedExp.
+        super(LinkPrediction, self).__init__(configs, pretrained_model, load, finetune)
         self.lp_model = self.load_model()
 
     def load_data(self, split):

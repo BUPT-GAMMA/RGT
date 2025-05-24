@@ -11,7 +11,7 @@ class ProductSpace(geoopt.ProductManifold):
     def __init__(self, *manifolds_with_shape: Tuple[geoopt.Manifold, Union[Tuple[int, ...], int]]):# Union is used to define a type that indicates a value can be one of several different types
         super(ProductSpace, self).__init__(*manifolds_with_shape)
 
-    def logmap0(self, x: torch.Tensor) -> torch.Tensor:# Manifold space data --》 Tangent space data
+    def logmap0(self, x: torch.Tensor) -> torch.Tensor:
         target_batch_dim = x.dim() - 1
         logmapped_tensors = []
         for i, manifold in enumerate(self.manifolds):
@@ -21,7 +21,7 @@ class ProductSpace(geoopt.ProductManifold):
             logmapped_tensors.append(logmapped)
         return torch.cat(logmapped_tensors, -1)
 
-    def proju0(self, u: torch.Tensor) -> torch.Tensor:# Tangent space data --》 Manifold space data   
+    def proju0(self, u: torch.Tensor) -> torch.Tensor:
         target_batch_dim = u.dim() - 1
         projected = []
         for i, manifold in enumerate(self.manifolds):

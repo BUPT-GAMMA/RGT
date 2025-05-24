@@ -13,7 +13,7 @@ from data.mappings import class_maps
 import os
 from tqdm import tqdm
 import re
-# from gensim.models import KeyedVectors
+
 
 class FewShotNC:
     def __init__(self, configs, load: bool = False):
@@ -34,7 +34,7 @@ class FewShotNC:
         self.k_shot = self.configs.k_shot
 
     def load_model(self):
-        pretrained_model = GeoGFM(configs= self.configs,n_layers=self.configs.n_layers, in_dim=self.configs.embed_dim,
+        pretrained_model = RGT(configs= self.configs,n_layers=self.configs.n_layers, in_dim=self.configs.embed_dim,
                                   hidden_dim=self.configs.hidden_dim, embed_dim=self.configs.embed_dim,
                                   bias=self.configs.bias,
                                   dropout=self.configs.dropout, activation=act_fn(self.configs.activation))
@@ -141,7 +141,7 @@ class FewShotNC:
                          f"macro_f1={macro_f1 * 100: .2f}%")
         return test_acc, weighted_f1, macro_f1
 
-    def _train_step(self, load, data_name, train_epochs, lr, finetune=False):# Fine-tune the classification head, not the pretrained model
+    def _train_step(self, load, data_name, train_epochs, lr, finetune=False):
         if load:
             load_path = os.path.join(self.configs.checkpoints, self.configs.trained_model_path_FSL) + f".pt"
             self.logger.info(f"---------------Loading trained models from {load_path}-------------")

@@ -30,9 +30,8 @@ class RGT(nn.Module):
         
         self.vqblock = VQBlock(configs,self.manifold_H, self.manifold_S, self.manifold_E)  
     def forward(self, data):
-        x = data.x.clone()# Clone the original features without changing the original features data.x
-        x_E, x_H, x_S = self.init_block(data.edge_index, data.tokens(data.n_id))  # [N, Hidden], get the coordinates of the three spaces
-        # It only makes sense to perform sequence structure aggregation in Euclidean space later
+        x = data.x.clone()
+        x_E, x_H, x_S = self.init_block(data.edge_index, data.tokens(data.n_id))  
         for i, block in enumerate(self.blocks):
             x_E, x_H, x_S = block((x_E, x_H, x_S), data)
 
@@ -44,7 +43,7 @@ class RGT(nn.Module):
         """
 
         :param x_tuple: (x_E, x_H, x_S)
-        :return:
+        :return: loss, E
         """
 
         x_E, x_H, x_S, q_E, q_H, q_S, commit_loss_E, commit_loss_H, commit_loss_S = x_tuple
@@ -126,7 +125,7 @@ class VQBlock(nn.Module):
         separate_codebook_per_head=True,
         decay=configs.codebook_decay,
         commitment_weight=configs.commit_weight,
-        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses
+        use_cosine_sim=True, 
         orthogonal_reg_weight=configs.ortho_reg_weight,
         orthogonal_reg_max_codes=configs.ortho_reg_max_codes,
         orthogonal_reg_active_codes_only=False,
@@ -142,7 +141,7 @@ class VQBlock(nn.Module):
         separate_codebook_per_head=True,
         decay=configs.codebook_decay,
         commitment_weight=configs.commit_weight,
-        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses
+        use_cosine_sim=True,  
         orthogonal_reg_weight=configs.ortho_reg_weight,
         orthogonal_reg_max_codes=configs.ortho_reg_max_codes,
         orthogonal_reg_active_codes_only=False,
@@ -159,7 +158,7 @@ class VQBlock(nn.Module):
         separate_codebook_per_head=True,
         decay=configs.codebook_decay,
         commitment_weight=configs.commit_weight,
-        use_cosine_sim=True,  # Cosine Codebook Works, Euclidean Codebook Collapses
+        use_cosine_sim=True,  
         orthogonal_reg_weight=configs.ortho_reg_weight,
         orthogonal_reg_max_codes=configs.ortho_reg_max_codes,
         orthogonal_reg_active_codes_only=False,
@@ -170,10 +169,8 @@ class VQBlock(nn.Module):
     def forward(self, x_E, x_H, x_S):
         """
 
-        :param x: input 
-        :param x: raw features
-        :param edge_index: edges
-        :return: (E, H, S) Manifold initial representations
+        :param x_E, x_H, x_S : input 
+        :return: quantize_E, quantize_H, quantize_S, indices_E, indices_H, indices_S, commit_loss_E, commit_loss_H, commit_loss_S
         """
         
         quantize_E, indices_E, commit_loss_E, _  = self.Euc_vq(x_E)
@@ -199,17 +196,17 @@ class StructuralBlock(nn.Module):
     def forward(self, x_tuple, data):
 
         x_E, x_H, x_S = x_tuple
-        x_H = self.Hyp_learner(x_H, x_S, data.batch_tree )# Get the hyperbolic coordinates of the node
-        x_S = self.Sph_learner(x_H, x_S, data.batch_cycle)# Get the spherical coordinates of the node
-        x_E = self.Euc_learner(x_E, data.batch_sequence)# Get the Euclidean coordinates of the node, the tangent space of the spherical pole
+        x_H = self.Hyp_learner(x_H, x_S, data.batch_tree )
+        x_S = self.Sph_learner(x_H, x_S, data.batch_cycle)
+        x_E = self.Euc_learner(x_E, data.batch_sequence)
         
-        H_E = self.manifold_H.proju(x_H, x_E)# Project x_E onto the tangent space of x_H
-        S_E = self.manifold_S.proju(x_S, x_E)# Project x_E onto the tangent space of x_S
+        H_E = self.manifold_H.proju(x_H, x_E)
+        S_E = self.manifold_S.proju(x_S, x_E)
 
-        H_E = self.manifold_H.transp0back(x_H, H_E) # H_E is parallel transported from point x_H to the tangent space of the pole to get the hyperbolic encoding
-        S_E = self.manifold_S.transp0back(x_S, S_E) # S_E is parallel transported from point x_S to the tangent space of the pole to get the spherical encoding
+        H_E = self.manifold_H.transp0back(x_H, H_E) 
+        S_E = self.manifold_S.transp0back(x_S, S_E) 
 
         E = torch.cat([x_E, H_E, S_E], dim=-1)
-        x_E = self.proj(E)# Get the final Euclidean encoding for projection
+        x_E = self.proj(E)
         x_E = x_E / (x_E.norm(dim=-1, keepdim=True) + 1e-8)
         return x_E, x_H, x_S

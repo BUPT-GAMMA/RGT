@@ -45,7 +45,6 @@ class Pretrain:
                        activation=act_fn(self.configs.activation)).to(self.device)
         self.model = model
     def build_decoder(self):
-        # decoder = nn.Linear(self.configs.hidden_dim, self.configs.input_dim)
         decoder = nn.Sequential(nn.Linear(3 * self.configs.embed_dim, self.configs.hidden_dim),
                                   nn.ReLU(),
                                   nn.Linear(self.configs.hidden_dim, self.configs.embed_dim)).to(self.device)
@@ -87,8 +86,7 @@ class Pretrain:
             torch.save(self.model.state_dict(), path + f"_{epoch}.pt")  # save epoch every
             self.logger.info(f"---------------Saving pretrained models to {path}_{epoch}.pt-------------")
             torch.save(self.model.state_dict(), path + f".pt")  # save for next training
-# What is the function of the following pretrain function
-#
+
     def pretrain(self, first_load=False, start_data=None):  # Pretrain the model, determine whether it is the first load, false means not to load the pretrained model, but to train from scratch
         if not isinstance(self.configs.pretrain_dataset, list):
             self.configs.pretrain_dataset = [self.configs.pretrain_dataset]
@@ -99,7 +97,7 @@ class Pretrain:
                         continue
                 load = True
                 self.logger.info(f"----------Pretraining on {data_name}--------------")
-                if i == 0 and e == 0:# Why reload the data for the first dataset?
+                if i == 0 and e == 0:
                     load = first_load
                 self._train(load, data_name)
                 torch.cuda.empty_cache()
